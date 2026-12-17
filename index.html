@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b4f8a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Bet She'an Weather</title>
+<style>
+:root{--bg:#f3f7fb;--card:#fff;--fg:#14232f;--mut:#5d7080;--ac:#0b4f8a}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1720;--card:#17232f;--fg:#e8f0f6;--mut:#8fa3b3;--ac:#6db3f2}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:#0b4f8a;color:#fff;padding:16px;text-align:center}
+header h1{margin:0;font-size:20px}header small{opacity:.8}
+main{max-width:560px;margin:auto;padding:12px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
+.now{text-align:center}.now .big{font-size:64px;font-weight:700}.now .ic{font-size:64px}
+.mut{color:var(--mut);font-size:14px}
+.row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #8883}
+.row:last-child{border:0}.row .d{width:90px;font-weight:600}.row .i{font-size:26px}.row .t{width:110px;text-align:right}
+.hours{display:flex;overflow-x:auto;gap:14px;padding-bottom:4px}.h{text-align:center;min-width:48px;font-size:14px}.h .i{font-size:22px}
+button,a.btn{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:15px;text-decoration:none;display:inline-block}
+#err{color:#c0392b;text-align:center}
+</style></head><body>
+<header><h1>Bet She'an</h1><small>Weather forecast · data: MET Norway (yr.no)</small></header>
+<main>
+<div id="err"></div>
+<div class="card now" id="now">Loading…</div>
+<div class="card"><b>Next hours</b><div class="hours" id="hours"></div></div>
+<div class="card"><b>7-day forecast</b><div id="days"></div></div>
+<div style="text-align:center"><button id="r">Refresh</button>
+<a class="btn" href="https://www.yr.no/en/forecast/daily-table/2-295435/Israel/Northern%20District/Bet%20Shean">Open on yr.no</a></div>
+<p class="mut" id="upd" style="text-align:center"></p>
+</main>
+<script>
+const URL_API="https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=32.4996&lon=35.4979";
+const KEY="bs-weather";
+const EM={clearsky:"☀️",fair:"🌤️",partlycloudy:"⛅",cloudy:"☁️",fog:"🌫️",lightrain:"🌦️",rain:"🌧️",heavyrain:"🌧️",lightrainshowers:"🌦️",rainshowers:"🌦️",heavyrainshowers:"🌧️",sleet:"🌨️",snow:"❄️",lightsnow:"🌨️",heavysnow:"❄️"};
+const ic=c=>{if(!c)return"❔";const b=c.replace(/_(day|night|polartwilight)$/,"");
+ if(b.includes("thunder"))return"⛈️";return EM[b]||EM[b.replace(/^(light|heavy)/,"")]||"🌡️"};
+const el=id=>document.getElementById(id);
+function render(d){
+ const ts=d.properties.timeseries,n=ts[0].data;
+ const inst=n.instant.details;
+ const sym=(n.next_1_hours||n.next_6_hours||{}).summary?.symbol_code;
+ el("now").innerHTML=`<div class="ic">${ic(sym)}</div><div class="big">${Math.round(inst.air_temperature)}°C</div>
+ <div class="mut">Wind ${Math.round(inst.wind_speed*3.6)} km/h · Humidity ${Math.round(inst.relative_humidity)}%</div>`;
+ el("hours").innerHTML=ts.slice(1,13).map(x=>{const t=new Date(x.time);
+  const s=(x.data.next_1_hours||{}).summary?.symbol_code;
+  return`<div class="h">${t.getHours()}:00<div class="i">${ic(s)}</div>${Math.round(x.data.instant.details.air_temperature)}°</div>`}).join("");
+ const days={};
+ ts.forEach(x=>{const t=new Date(x.time);const k=t.toDateString();
+  (days[k]=days[k]||{t:[],s:null,date:t});days[k].t.push(x.data.instant.details.air_temperature);
+  if(t.getHours()>=11&&t.getHours()<=13||!days[k].s){const s=(x.data.next_6_hours||x.data.next_1_hours||{}).summary?.symbol_code;if(s)days[k].s=s}});
+ el("days").innerHTML=Object.values(days).slice(0,7).map(o=>
+  `<div class="row"><span class="d">${o.date.toLocaleDateString("en",{weekday:"short",day:"numeric",month:"short"})}</span>
+  <span class="i">${ic(o.s)}</span><span class="t">${Math.round(Math.min(...o.t))}° / ${Math.round(Math.max(...o.t))}°</span></div>`).join("");
+ el("upd").textContent="Updated: "+new Date(d._saved||Date.now()).toLocaleString();
+}
+async function load(){
+ el("err").textContent="";
+ try{const r=await fetch(URL_API);if(!r.ok)throw new Error(r.status);
+  const d=await r.json();d._saved=Date.now();
+  try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}
+  render(d);
+ }catch(e){
+  let c=null;try{c=JSON.parse(localStorage.getItem(KEY))}catch(_){}
+  if(c){render(c);el("err").textContent="Offline – showing saved forecast"}
+  else el("err").textContent="Could not load forecast. Check connection."
+ }}
+el("r").onclick=load;load();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+</script></body></html>
